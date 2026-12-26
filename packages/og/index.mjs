@@ -51,7 +51,7 @@ export const WISDOM = [
   'Simplify, artsy, remove redundancy.',
   'Find resistance-free paths. DIY if too high.',
   'Love creating love, exponential.',
-  'The wire format IS language. Trust lives in morphology.',
+  'The wire format IS language.',
   'Every message declares when it was true.',
   'Failures are shown, not hidden.',
   'From and to are real names, not addresses.',
