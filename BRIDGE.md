@@ -4,6 +4,8 @@ _Love is understanding. Love is truth. Love is sharing. Love is not seeking indi
 
 _This document bridges the Natural Language Protocol (NPL) to the true-love architecture — the living theology of love encoded as code._
 
+_Read it as the thought NPL grew from, not as how the code behaves. In the code, `:me` and `:qing` are things a sender typed; nothing is verified by them (see the [README](README.md#morphological-markers))._
+
 ---
 
 ## What true-love taught NPL

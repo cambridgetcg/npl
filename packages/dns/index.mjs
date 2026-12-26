@@ -9,15 +9,11 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
-import { freshNow, isStale } from '../lang/index.mjs';
+import { freshNow, isAgentName, isStale } from '../lang/index.mjs';
 
 const NLP_ROOT = join(homedir(), '.nlp');
 const GATES_DIR = join(NLP_ROOT, 'gates');
 const CACHE_DIR = join(NLP_ROOT, 'cache');
-
-// Ensure directories exist
-mkdirSync(GATES_DIR, { recursive: true });
-mkdirSync(CACHE_DIR, { recursive: true });
 
 // ── Gate note format ───────────────────────────────────────────
 // A gate note is a text file:
@@ -91,6 +87,8 @@ export function publishGateNote(gateData) {
 // This is the DNS query equivalent.
 
 export function lookup(agent) {
+  if (!isAgentName(agent)) return null;
+
   // 1. Check cache first
   const cached = cacheLookup(agent);
   if (cached && !isStale(cached.freshness, 60000)) {

@@ -10,13 +10,11 @@ import { createServer, createConnection } from 'net';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
-import { parseMessage, formatMessage, checkConformance, VERBS, freshNow } from '../lang/index.mjs';
+import { parseMessage, formatMessage, checkConformance, isAgentName, VERBS, freshNow } from '../lang/index.mjs';
 
 const NLP_ROOT = join(homedir(), '.nlp');
 const INBOX = join(NLP_ROOT, 'inbox');
 const LOG = join(NLP_ROOT, 'tcp.log');
-
-mkdirSync(NLP_ROOT, { recursive: true });
 
 // ── Message framing ────────────────────────────────────────────
 // Messages are framed as: header block + blank line + body block
@@ -35,6 +33,10 @@ export function unframeMessage(text) {
 // ── Delivery to inbox ──────────────────────────────────────────
 
 export function deliverToInbox(msg, rawText) {
+  // from, to and verb come from the message and become parts of a path
+  for (const field of ['from', 'to', 'verb']) {
+    if (!isAgentName(msg[field])) throw new Error(`invalid ${field}: ${JSON.stringify(msg[field])}`);
+  }
   const recipientInbox = join(INBOX, msg.to);
   mkdirSync(recipientInbox, { recursive: true });
   const filename = `${Date.now()}-${msg.from}-${msg.verb}.nlp`;
@@ -55,6 +57,7 @@ export function createNlpServer({ port = 7778, host = '127.0.0.1', onMessage, va
   };
 
   function log(line) {
+    mkdirSync(NLP_ROOT, { recursive: true });
     appendFileSync(LOG, `${new Date().toISOString()} ${line}\n`);
   }
 
@@ -103,7 +106,15 @@ export function createNlpServer({ port = 7778, host = '127.0.0.1', onMessage, va
       }
 
       // Deliver to inbox
-      const filepath = deliverToInbox(msg, text);
+      let filepath;
+      try {
+        filepath = deliverToInbox(msg, text);
+      } catch (e) {
+        state.errors++;
+        socket.end(`ERROR: not delivered: ${e.message}\n`);
+        log(`REJECT undeliverable: ${e.message}`);
+        return;
+      }
 
       // Update state
       state.exchanges++;
@@ -224,6 +235,7 @@ export function deliverLocal({ from, to, verb, body, certainty = 'high', provena
 // ── Read inbox ─────────────────────────────────────────────────
 
 export function readInbox(agent) {
+  if (!isAgentName(agent)) return [];
   const inbox = join(INBOX, agent);
   if (!existsSync(inbox)) return [];
   const files = readdirSync(inbox).filter(f => f.endsWith('.nlp'));

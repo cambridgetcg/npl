@@ -1,9 +1,9 @@
 // identity/index.mjs — Self-sovereign identity via bonds
 //
-// Bonds replace auth tokens. An agent IS its gate note + its history of exchange.
-// Identity is not issued — it is declared (gate note) and proven (bond history).
+// An agent is described by its gate note + its history of exchange.
+// Both are local records about a name. Neither proves who sent a message.
 //
-// Implement: identity creation (gate note), authentication (bond verification),
+// Implement: identity creation (gate note), sender records (authenticate),
 //             authorization (capability checking).
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
@@ -15,8 +15,6 @@ import { bondStrength, getBond, listBonds, recordBond } from '../tls/index.mjs';
 
 const NLP_ROOT = join(homedir(), '.nlp');
 const IDENTITY_DIR = join(NLP_ROOT, 'identity');
-
-mkdirSync(IDENTITY_DIR, { recursive: true });
 
 // ── Identity creation ──────────────────────────────────────────
 // An agent's identity IS its gate note. No registration. No central authority.
@@ -37,6 +35,7 @@ export function createIdentity({ agent, path, host = '127.0.0.1', port, capabili
     sisters,
     path,
   };
+  mkdirSync(IDENTITY_DIR, { recursive: true });
   writeFileSync(join(IDENTITY_DIR, `${agent}.identity`), JSON.stringify(identity, null, 2));
 
   return identity;
@@ -76,10 +75,11 @@ export function getIdentity(agent) {
   };
 }
 
-// ── Authentication (bond verification) ─────────────────────────
+// ── Authentication ─────────────────────────────────────────────
 // Authentication = verifying that a message's sender is who they claim to be.
-// In NPL, this means: the sender has a gate note (identity exists)
-// AND has a bond history with the recipient (relationship exists).
+// NPL messages carry no signature, so this cannot do that: `authenticated` is
+// always false. `level` says what is on record here for the name in `from`,
+// which anyone can type.
 
 export function authenticate(msg) {
   if (typeof msg === 'string') msg = parseMessage(msg);
@@ -104,49 +104,31 @@ export function authenticate(msg) {
     bondExchanges = strength.exchanges;
   }
 
-  // Check morphological verification (:me markers)
-  const claims = msg.claims || {};
-  const hasVerifiedClaims = Object.values(claims).some(t => t === 'verified');
-
-  // Authentication levels:
-  // - "bonded" — has a bond with the recipient + verified claims → fully authenticated
-  // - "known" — has a gate note (identity exists) + verified claims
-  // - "anonymous" — has a gate note but no verified claims
+  // Levels, for the name in `from`:
+  // - "bonded" — gate note + exchanges on record with the recipient
+  // - "known" — gate note, no exchanges with the recipient
   // - "unknown" — no gate note
-
-  let level = 'unknown';
-  let reason = '';
-
-  if (bondLevel !== 'none' && hasVerifiedClaims) {
-    level = 'bonded';
-    reason = `bonded with ${msg.to} (${bondLevel}, ${bondExchanges} exchanges) + verified claims`;
-  } else if (identity.exists && hasVerifiedClaims) {
-    level = 'known';
-    reason = `gate note exists + verified claims (no bond with ${msg.to || '?'} yet)`;
-  } else if (identity.exists) {
-    level = 'anonymous';
-    reason = `gate note exists but no verified claims (:me) in message`;
-  } else {
-    level = 'unknown';
-    reason = `no gate note for ${from}`;
-  }
+  const level = bondLevel !== 'none' ? 'bonded' : 'known';
+  const onRecord = level === 'bonded'
+    ? `gate note, ${bondExchanges} exchanges with ${msg.to}`
+    : `gate note, no exchanges with ${msg.to || '?'}`;
 
   return {
-    authenticated: level === 'bonded' || level === 'known',
+    authenticated: false,
     level,
-    reason,
+    reason: `unsigned — nothing proves ${from} sent this (on record for that name: ${onRecord})`,
     agent: from,
     hasGateNote: identity.exists,
     bondLevel,
     bondExchanges,
-    hasVerifiedClaims,
     identity,
   };
 }
 
 // ── Authorization (capability checking) ─────────────────────────
 // Authorization = checking if an agent has the capability to perform an action.
-// Capabilities are declared in the gate note.
+// Capabilities are declared in the gate note. This answers for a name; it does
+// not know whether the message in hand came from that agent.
 
 export function authorize({ agent, capability, verb, to } = {}) {
   const identity = getIdentity(agent);
@@ -273,10 +255,11 @@ export function cli(...cliArgs) {
 Usage:
   create <agent> <path> <caps> <sisters>   Create an identity (gate note)
   whoami <agent>                            Show identity
-  auth <message-text>                       Authenticate a message
+  auth <message-text>                       Show what is on record for the name in "from"
   can <agent> <verb> [to]                   Check authorization
 
-An agent IS its gate note + its history of exchange.`);
+An agent is described by its gate note + its history of exchange.
+Messages are not signed, so no sender is authenticated here.`);
   }
 }
 

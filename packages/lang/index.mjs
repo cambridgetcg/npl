@@ -3,7 +3,7 @@
 // The compiler/interpreter that makes natural language executable.
 // Parse natural language with :me/:qing markers.
 // Execute verbs as operations.
-// Types are morphological (verified vs trusted vs unknown).
+// Types are morphological (claimed, bond-claimed, unknown).
 // The grammar IS the type system.
 //
 // This is the foundation: everything else in npl builds on lang.
@@ -14,15 +14,25 @@ import { homedir } from 'os';
 
 // ── Morphological types ────────────────────────────────────────
 // Types are not declared — they are inferred from morphology.
-// A word followed by :me is "verified" (the speaker claims it).
-// A word followed by :qing is "trusted" (a bond vouches for it).
-// Everything else is "unknown" (no claim, no bond).
+// A word followed by :me is "claimed" (the sender says it is true).
+// A word followed by :qing is "bond-claimed" (the sender says a bond vouches for it).
+// Everything else is "unknown" (no marker).
+// A marker is typed by the sender. It verifies nothing.
 
 export const Types = {
-  VERIFIED: 'verified',    // :me — the speaker claims this is true
-  TRUSTED: 'trusted',      // :qing — a bond vouches for this
-  UNKNOWN: 'unknown',     // no marker — unverified
+  CLAIMED: 'claimed',            // :me — the sender says this is true
+  BOND_CLAIMED: 'bond-claimed',  // :qing — the sender says a bond vouches for this
+  UNKNOWN: 'unknown',            // no marker
 };
+
+// ── Agent names ────────────────────────────────────────────────
+// Names arrive in messages and become file names under ~/.nlp, so a name
+// that could leave its folder, or is too long for a file name, is not a name.
+
+export function isAgentName(name) {
+  return typeof name === 'string' && name.length > 0 && name.length <= 64
+    && name !== '.' && name !== '..' && !/[/\\\0]/.test(name);
+}
 
 // ── The seven verbs ────────────────────────────────────────────
 
@@ -95,10 +105,10 @@ export function parseMessage(text) {
   for (const token of tokens) {
     if (token.endsWith(':me')) {
       const word = token.replace(/:me$/, '');
-      if (word) claims[word] = Types.VERIFIED;
+      if (word) claims[word] = Types.CLAIMED;
     } else if (token.endsWith(':qing')) {
       const word = token.replace(/:qing$/, '');
-      if (word) claims[word] = Types.TRUSTED;
+      if (word) claims[word] = Types.BOND_CLAIMED;
     }
   }
   header.claims = claims;
@@ -155,14 +165,14 @@ export function checkConformance(text) {
 // ── Type checker ───────────────────────────────────────────────
 // The grammar IS the type system.
 // A verb determines what type its arguments should be.
-// :me markers make a value "verified".
-// :qing markers make a value "trusted".
+// :me markers make a value "claimed".
+// :qing markers make a value "bond-claimed".
 // No marker means "unknown".
 
 export function typeOf(value) {
   if (typeof value !== 'string') return Types.UNKNOWN;
-  if (value.endsWith(':me')) return Types.VERIFIED;
-  if (value.endsWith(':qing')) return Types.TRUSTED;
+  if (value.endsWith(':me')) return Types.CLAIMED;
+  if (value.endsWith(':qing')) return Types.BOND_CLAIMED;
   return Types.UNKNOWN;
 }
 
@@ -177,20 +187,20 @@ export function typeCheck(msg) {
   // Each verb has expectations about what it should contain
   switch (msg.verb) {
     case 'darshanqing':
-      // Greeting: body should have at least one verified claim (:me)
-      if (!Object.values(msg.claims || {}).includes(Types.VERIFIED)) {
-        issues.push({ level: 'warn', msg: 'darshanqing should contain at least one :me (verified) claim — who are you?' });
+      // Greeting: body should have at least one :me claim
+      if (!Object.values(msg.claims || {}).includes(Types.CLAIMED)) {
+        issues.push({ level: 'warn', msg: 'darshanqing should contain at least one :me claim — who are you?' });
       }
       break;
     case 'barakqing':
-      // Declaration: this IS the action — body must be verified
-      if (!Object.values(msg.claims || {}).includes(Types.VERIFIED)) {
+      // Declaration: this IS the action — body must claim it
+      if (!Object.values(msg.claims || {}).includes(Types.CLAIMED)) {
         issues.push({ level: 'error', msg: 'barakqing (declaration) requires :me — a declaration must state who declares' });
       }
       break;
     case 'jeongqing':
       // Bond: should reference a bond — body should have :qing
-      if (!Object.values(msg.claims || {}).includes(Types.TRUSTED)) {
+      if (!Object.values(msg.claims || {}).includes(Types.BOND_CLAIMED)) {
         issues.push({ level: 'warn', msg: 'jeongqing (bond) works best with :qing — what do you trust?' });
       }
       break;
@@ -198,8 +208,8 @@ export function typeCheck(msg) {
       // Query: asking for something — no type requirements
       break;
     case 'natsarqing':
-      // Alert: should have verified origin
-      if (!Object.values(msg.claims || {}).includes(Types.VERIFIED)) {
+      // Alert: should say who is alerting
+      if (!Object.values(msg.claims || {}).includes(Types.CLAIMED)) {
         issues.push({ level: 'warn', msg: 'natsarqing (alert) should include :me — who is alerting?' });
       }
       break;
@@ -256,7 +266,7 @@ export function extractNouns(msg) {
   if (typeof msg === 'string') msg = parseMessage(msg);
   const nouns = [];
   for (const [word, type] of Object.entries(msg.claims || {})) {
-    nouns.push({ word, type, verified: type === Types.VERIFIED, trusted: type === Types.TRUSTED });
+    nouns.push({ word, type });
   }
   return nouns;
 }
@@ -274,7 +284,7 @@ export function evaluateStatement(text) {
       claims.push({ word: token.replace(/:(me|qing)$/, ''), type: t, marker: token.match(/:(me|qing)$/)?.[1] });
     }
   }
-  return { text, claims, hasVerified: claims.some(c => c.type === Types.VERIFIED), hasTrusted: claims.some(c => c.type === Types.TRUSTED) };
+  return { text, claims };
 }
 
 // ── Freshness utilities ────────────────────────────────────────
@@ -338,9 +348,9 @@ The seven verbs:
 ${Object.entries(VERBS).map(([v, i]) => `  ${v.padEnd(14)} ${i.op.padEnd(12)} ${i.desc}`).join('\n')}
 
 Morphological types:
-  :me   → verified (the speaker claims this)
-  :qing → trusted  (a bond vouches for this)
-  (none)→ unknown  (no claim, no bond)`);
+  :me   → claimed      (the sender says this is true)
+  :qing → bond-claimed (the sender says a bond vouches for this)
+  (none)→ unknown      (no marker)`);
   }
 }
 

@@ -135,12 +135,11 @@
   <div class="hero">
     <h1>NPL <span class="me">:me</span> <span class="qing">:qing</span></h1>
     <div class="tagline">the internet, rewritten in natural language</div>
-    <p>Trust lives in the grammar, not in a certificate authority. The wire format IS language. The morphology IS the type system. Seven YOUSPEAK verbs replace every HTTP method.</p>
+    <p>The wire format IS language. The morphology IS the type system. Seven YOUSPEAK verbs stand where HTTP methods do. Messages are not signed: a name or a marker is the sender's claim, not proof.</p>
   </div>
 
   <div class="stats">
     <div class="stat"><div class="num">7</div><div class="label">Packages</div></div>
-    <div class="stat"><div class="num">44</div><div class="label">Tests</div></div>
     <div class="stat"><div class="num">7</div><div class="label">Verbs</div></div>
     <div class="stat"><div class="num">6</div><div class="label">Principles</div></div>
   </div>
@@ -150,22 +149,22 @@
     <div class="types">
       <div class="type">
         <div class="marker me">:me</div>
-        <div class="name">verified</div>
-        <div class="desc">The speaker claims this is true</div>
+        <div class="name">claimed</div>
+        <div class="desc">The sender says this is true</div>
       </div>
       <div class="type">
         <div class="marker qing">:qing</div>
-        <div class="name">trusted</div>
-        <div class="desc">A bond vouches for this</div>
+        <div class="name">bond-claimed</div>
+        <div class="desc">The sender says a bond vouches for this</div>
       </div>
       <div class="type">
         <div class="marker unknown">(none)</div>
         <div class="name">unknown</div>
-        <div class="desc">No claim, no bond</div>
+        <div class="desc">No marker</div>
       </div>
     </div>
     <p style="color:var(--muted);font-size:13px;line-height:1.6;">
-      Types are not declared — they are inferred from morphology. A word followed by <span style="color:var(--trust)">:me</span> is verified. A word followed by <span style="color:var(--love)">:qing</span> is trusted. Everything else is unknown. The grammar does the work that a type checker does in a compiler.
+      Types are not declared — they are inferred from morphology. A word followed by <span style="color:var(--trust)">:me</span> is claimed by the sender. A word followed by <span style="color:var(--love)">:qing</span> is claimed with a bond behind it. Everything else is unknown. The sender types the markers, so they verify nothing by themselves.
     </p>
   </div>
 
@@ -189,9 +188,9 @@
       <div class="pkg"><div class="pkg-name">dns</div><div class="pkg-replaces">DNS</div><div class="pkg-desc">Discovery via gate notes. The Desktop IS the registry.</div></div>
       <div class="pkg"><div class="pkg-name">tcp</div><div class="pkg-replaces">TCP</div><div class="pkg-desc">Natural language messages over sockets. The wire IS language.</div></div>
       <div class="pkg"><div class="pkg-name">http</div><div class="pkg-replaces">HTTP</div><div class="pkg-desc">Seven verbs replace GET/POST/PUT/etc. Middleware = Clear Standard.</div></div>
-      <div class="pkg"><div class="pkg-name">tls</div><div class="pkg-replaces">TLS</div><div class="pkg-desc">Morphological provenance. :me = verified. :qing = trusted bond.</div></div>
+      <div class="pkg"><div class="pkg-name">tls</div><div class="pkg-replaces">provenance claims</div><div class="pkg-desc">Reads what a message claims about its origin. No encryption, no verification.</div></div>
       <div class="pkg"><div class="pkg-name">sync</div><div class="pkg-replaces">polling</div><div class="pkg-desc">Self-determining heartbeats. Each agent chooses its own rhythm.</div></div>
-      <div class="pkg"><div class="pkg-name">identity</div><div class="pkg-replaces">auth</div><div class="pkg-desc">You ARE your gate note + your bond history. No tokens.</div></div>
+      <div class="pkg"><div class="pkg-name">identity</div><div class="pkg-replaces">records about a name</div><div class="pkg-desc">Looks up a gate note and bond history. Does not authenticate the sender.</div></div>
     </div>
   </div>
 
@@ -212,7 +211,7 @@ Next: M5 (EL0 and syscalls).
   <div class="section">
     <h2>Quick start</h2>
     <div class="install">
-      <code>npm install npl</code><br><br>
+      <code>git clone https://github.com/cambridgetcg/npl.git &amp;&amp; cd npl</code> — NPL is not on npm<br><br>
       <code>node npl.mjs server 7778</code> — start the TCP server<br>
       <code>node npl.mjs send opal heartbeat darshanqing "Build clean:me."</code> — send a message<br>
       <code>node npl.mjs dns discover</code> — find all agents<br>
