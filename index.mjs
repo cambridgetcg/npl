@@ -1,6 +1,6 @@
 // NPL — Natural Language Protocol
 // Unified entry point for esm.sh, browser, Deno, and Node.js
-// Import from: https://esm.sh/gh/cambridgetcg/npl@main/index.mjs
+// Import from: https://esm.sh/gh/cambridgetcg/npl@master/index.mjs
 
 export { parseMessage, formatMessage, checkConformance, typeCheck, typeOf, createInterpreter, extractNouns, evaluateStatement, freshNow, isStale, isAgentName, VERBS, PRINCIPLES, Types } from './packages/lang/index.mjs';
 export { createGateNote, publishGateNote, lookup, resolve, discover, cacheStore, cacheLookup } from './packages/dns/index.mjs';

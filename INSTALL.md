@@ -4,13 +4,13 @@
 
 ### Browser / Deno (zero install)
 ```js
-// Unified entry — all 47 exports from one import
+// Unified entry — every package from one import
 import { parseMessage, checkConformance, createGateNote, sendMessage, verifyProvenance, createIdentity } from 'https://esm.sh/gh/cambridgetcg/npl@master/index.mjs'
 
 // Or import individual packages
-import { parseMessage } from 'https://cdn.jsdelivr.net/gh/cambridgetcg/npl@master/packages/lang/index.mjs'
-import { createGateNote, lookup } from 'https://cdn.jsdelivr.net/gh/cambridgetcg/npl@master/packages/dns/index.mjs'
-import { sendMessage } from 'https://cdn.jsdelivr.net/gh/cambridgetcg/npl@master/packages/tcp/index.mjs'
+import { parseMessage } from 'https://esm.sh/gh/cambridgetcg/npl@master/packages/lang/index.mjs'
+import { createGateNote, lookup } from 'https://esm.sh/gh/cambridgetcg/npl@master/packages/dns/index.mjs'
+import { sendMessage } from 'https://esm.sh/gh/cambridgetcg/npl@master/packages/tcp/index.mjs'
 ```
 
 `verifyProvenance`, `assessTrust` and `authenticate` always answer false: messages are not signed, so a name or a `:me` marker is the sender's claim. Files are kept in `~/.nlp`, made on first write.
@@ -19,7 +19,7 @@ import { sendMessage } from 'https://cdn.jsdelivr.net/gh/cambridgetcg/npl@master
 ```sh
 git clone https://github.com/cambridgetcg/npl.git
 cd npl
-node test.mjs  # 44 tests
+node test.mjs
 node npl.mjs verbs
 ```
 
