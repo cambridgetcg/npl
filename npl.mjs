@@ -87,9 +87,9 @@ Commands:
     og list                            List all OG protocols
 
   tls <subcmd>                      Trust layer
-    tls verify <text>                 Verify provenance
+    tls verify <text>                 Show claimed provenance (unverified)
     tls bonds <agent>                 List bonds
-    tls assess <text>                 Full trust assessment
+    tls assess <text>                 Claims, freshness, certainty, bond
 
   sync <subcmd>                     State synchronization
     sync register <agent> <interval> Register a heartbeat
@@ -101,7 +101,7 @@ Commands:
   identity <subcmd>                 Self-sovereign identity
     identity create <agent> <path> <caps> <sisters>  Create identity
     identity whoami <agent>           Show identity
-    identity auth <text>              Authenticate a message
+    identity auth <text>              Show records for the name in "from"
     identity can <agent> <verb> [to]  Check authorization
 
   lang <subcmd>                     Natural language interface
@@ -121,7 +121,8 @@ ${Object.entries(VERBS).map(([v, i]) => `  ${v.padEnd(14)} ${i.op.padEnd(12)} ${
 The Clear Standard (6 principles):
 ${PRINCIPLES.map(p => `  ${p.n}. ${p.name}`).join('\n')}
 
-The wire format IS language. Trust lives in morphology.`);
+The wire format IS language. Messages are not signed: a name or a :me
+marker is the sender's claim, not proof.`);
     break;
   default:
     console.error(`Unknown command: ${cmd}. Try 'npl help'.`);

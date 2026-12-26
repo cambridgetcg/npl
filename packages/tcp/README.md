@@ -27,12 +27,15 @@ The header block is separated from the body by a blank line. The message ends wh
 
 Messages are written to `~/.nlp/inbox/<recipient>/` as `.nlp` files. The filename encodes timestamp, sender, and verb: `<timestamp>-<from>-<verb>.nlp`.
 
+`from` and `to` become part of that path, so a name with `/` or `\`, a name of `.` or `..`, or one over 64 characters is refused. The name in `from` is not checked against the sender: anyone who can reach the port can type any name.
+
 ### Error handling
 
 Errors are visible (Clear Standard principle 2):
 - Empty messages → `ERROR: empty message`
 - Unknown verbs → `ERROR: unknown verb "..."`
 - Conformance failures → `ERROR: Clear Standard violation: N failure(s)`
+- Names that are not file-safe, or a failed write → `ERROR: not delivered: ...`
 
 ## Quick start
 

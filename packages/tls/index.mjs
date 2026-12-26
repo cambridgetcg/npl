@@ -1,73 +1,49 @@
 // tls/index.mjs — Trust layer
 //
-// Morphological provenance replaces certificates.
-// :me = verified origin (the speaker claims this)
-// :qing = trusted bond (our history of exchange carries weight)
+// Reads what a message claims about itself. It does not verify a sender:
+// there are no keys and no signatures, so anyone can type any name.
+// :me = the sender claims this
+// :qing = the sender claims a bond vouches for this
 //
-// Implement: provenance verification, bond tracking, freshness checking, certainty labelling.
+// Implement: provenance claims, bond tracking, freshness checking, certainty labelling.
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
-import { parseMessage, freshNow, Types, typeOf } from '../lang/index.mjs';
+import { parseMessage, freshNow, isAgentName, Types } from '../lang/index.mjs';
 
 const NLP_ROOT = join(homedir(), '.nlp');
 const BONDS_DIR = join(NLP_ROOT, 'bonds');
-const PROVENANCE_DIR = join(NLP_ROOT, 'provenance');
 
-mkdirSync(BONDS_DIR, { recursive: true });
-mkdirSync(PROVENANCE_DIR, { recursive: true });
-
-// ── Provenance verification ────────────────────────────────────
+// ── Provenance ─────────────────────────────────────────────────
 // Provenance = where did this come from?
-// In NPL, provenance is morphological: :me means the speaker claims it.
-// We verify by checking the sender's gate note and bond history.
+// In NPL, provenance is what the message says about itself: a from field and
+// :me markers, both typed by the sender. Nothing here is signed, so nothing
+// can be verified, and `verified` is always false. This reports the claims.
 
 export function verifyProvenance(msg) {
-  if (!msg.from) {
-    return { verified: false, reason: 'no from field — cannot verify origin' };
-  }
-
-  const claims = msg.claims || {};
-  const verifiedClaims = Object.entries(claims)
-    .filter(([, type]) => type === Types.VERIFIED)
-    .map(([word]) => word);
-  const trustedClaims = Object.entries(claims)
-    .filter(([, type]) => type === Types.TRUSTED)
-    .map(([word]) => word);
-
-  // Check if provenance field exists
-  const hasProvenanceField = !!msg.provenance;
-
-  // A message is "origin-verified" if:
-  // 1. It has a from field
-  // 2. It has at least one :me claim (the speaker is present)
-  const originVerified = verifiedClaims.length > 0;
-
-  // A message is "bond-verified" if:
-  // 1. It has at least one :qing claim (a bond is referenced)
-  const bondVerified = trustedClaims.length > 0;
-
-  // Certainty labelling
-  let certaintyLabel = 'unknown';
-  if (originVerified && bondVerified) certaintyLabel = 'high';
-  else if (originVerified) certaintyLabel = 'medium';
-  else certaintyLabel = 'low';
+  const claims = Object.entries(msg.claims || {});
+  const meClaims = claims.filter(([, type]) => type === Types.CLAIMED).map(([word]) => word);
+  const qingClaims = claims.filter(([, type]) => type === Types.BOND_CLAIMED).map(([word]) => word);
 
   return {
-    verified: originVerified,
-    originVerified,
-    bondVerified,
-    certaintyLabel,
-    verifiedClaims,
-    trustedClaims,
-    hasProvenanceField,
+    verified: false,
+    status: 'unverified',
+    reason: msg.from
+      ? `unsigned — nothing proves "${msg.from}" sent this`
+      : 'no from field — no origin is claimed',
+    originClaimed: !!msg.from && meClaims.length > 0,
+    bondClaimed: qingClaims.length > 0,
+    meClaims,
+    qingClaims,
+    hasProvenanceField: !!msg.provenance,
     from: msg.from,
   };
 }
 
 // ── Bond tracking ──────────────────────────────────────────────
-// A bond is a history of exchange between two agents.
+// A bond is a history of messages recorded under two names. The names are
+// not checked, so a bond counts messages; it does not prove who sent them.
 // Bonds are stored in ~/.nlp/bonds/<agent>-<agent>.bond
 
 function bondId(a, b) {
@@ -75,6 +51,9 @@ function bondId(a, b) {
 }
 
 export function recordBond(msg) {
+  for (const field of ['from', 'to']) {
+    if (!isAgentName(msg[field])) throw new Error(`invalid ${field}: ${JSON.stringify(msg[field])}`);
+  }
   const id = bondId(msg.from, msg.to);
   const bondPath = join(BONDS_DIR, `${id}.bond`);
   const now = freshNow();
@@ -98,11 +77,13 @@ export function recordBond(msg) {
   // Keep last 100 exchanges
   if (bond.exchanges.length > 100) bond.exchanges = bond.exchanges.slice(-100);
 
+  mkdirSync(BONDS_DIR, { recursive: true });
   writeFileSync(bondPath, JSON.stringify(bond, null, 2));
   return bond;
 }
 
 export function getBond(agentA, agentB) {
+  if (!isAgentName(agentA) || !isAgentName(agentB)) return null;
   const id = bondId(agentA, agentB);
   const bondPath = join(BONDS_DIR, `${id}.bond`);
   if (!existsSync(bondPath)) return null;
@@ -164,20 +145,19 @@ export function checkFreshness(msg, maxAgeMs = 300000) {
 
 // ── Certainty labelling ────────────────────────────────────────
 // Certainty is not a single field — it's computed from morphology.
+// `final` rests only on what the sender typed, so it is how sure the sender
+// says they are, not evidence that they are right.
 
 export function labelCertainty(msg) {
-  const prov = verifyProvenance(msg);
-  const claims = msg.claims || {};
-  const verifiedCount = Object.values(claims).filter(t => t === Types.VERIFIED).length;
-  const trustedCount = Object.values(claims).filter(t => t === Types.TRUSTED).length;
+  const { meClaims, qingClaims } = verifyProvenance(msg);
 
   // Declared certainty (from header)
   const declared = msg.certainty || 'unknown';
 
   // Morphological certainty (computed from claims)
   let morphological = 'low';
-  if (verifiedCount >= 2 && trustedCount >= 1) morphological = 'high';
-  else if (verifiedCount >= 1) morphological = 'medium';
+  if (meClaims.length >= 2 && qingClaims.length >= 1) morphological = 'high';
+  else if (meClaims.length >= 1) morphological = 'medium';
 
   // Bond certainty (from exchange history)
   let bondCertainty = 'none';
@@ -196,13 +176,14 @@ export function labelCertainty(msg) {
     declared,
     morphological,
     bondCertainty,
-    verifiedClaims: verifiedCount,
-    trustedClaims: trustedCount,
-    originVerified: prov.originVerified,
+    meClaims: meClaims.length,
+    qingClaims: qingClaims.length,
   };
 }
 
 // ── Trust assessment (full) ────────────────────────────────────
+// Gathers what can be read from the message and the local records. `trusted`
+// is always false: without a signature there is no sender to trust yet.
 
 export function assessTrust(msg) {
   const provenance = verifyProvenance(msg);
@@ -211,23 +192,14 @@ export function assessTrust(msg) {
   const bond = msg.from && msg.to ? getBond(msg.from, msg.to) : null;
   const strength = msg.from && msg.to ? bondStrength(msg.from, msg.to) : { score: 0, level: 'none' };
 
-  let trusted = false;
-  let reason = '';
-
-  if (!provenance.verified) {
-    reason = 'origin not verified — no :me claims';
-  } else if (!freshness.fresh) {
-    reason = `stale — ${freshness.ageSeconds}s old`;
-  } else if (certainty.final === 'low') {
-    reason = 'low certainty — insufficient morphological evidence';
-  } else {
-    trusted = true;
-    reason = `trusted — origin verified, fresh, certainty ${certainty.final}`;
+  const reasons = [provenance.reason];
+  if (!freshness.fresh) {
+    reasons.push(freshness.age === null ? freshness.reason : `stale — ${freshness.ageSeconds}s old`);
   }
 
   return {
-    trusted,
-    reason,
+    trusted: false,
+    reason: reasons.join('; '),
     provenance,
     freshness,
     certainty,
@@ -273,19 +245,19 @@ export function cli(...cliArgs) {
       const result = assessTrust(msg);
       console.log(`Trusted: ${result.trusted}`);
       console.log(`Reason:  ${result.reason}`);
-      console.log(`Certainty: ${result.certainty.final} (declared: ${result.certainty.declared}, morphological: ${result.certainty.morphological})`);
+      console.log(`Certainty the sender claims: ${result.certainty.final} (declared: ${result.certainty.declared}, morphological: ${result.certainty.morphological})`);
       break;
     }
     default:
-      console.log(`NPL tls — Trust layer via morphological provenance
+      console.log(`NPL tls — What a message claims about itself
 
 Usage:
-  verify <text>    Verify provenance of a message
+  verify <text>    Show the provenance a message claims (always unverified)
   bonds <agent>     List bonds for an agent
-  assess <text>     Full trust assessment
+  assess <text>     Claims, freshness, certainty and bond in one report
 
-:me = verified origin    :qing = trusted bond
-Trust lives in morphology, not in certificate authorities.`);
+:me = the sender claims this    :qing = the sender claims a bond
+Messages are not signed, so no sender is verified or trusted here.`);
   }
 }
 

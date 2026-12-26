@@ -15,9 +15,6 @@ const NLP_ROOT = join(homedir(), '.nlp');
 const HEARTBEATS_DIR = join(NLP_ROOT, 'heartbeats');
 const STATE_DIR = join(NLP_ROOT, 'state');
 
-mkdirSync(HEARTBEATS_DIR, { recursive: true });
-mkdirSync(STATE_DIR, { recursive: true });
-
 // ── Heartbeat registration ─────────────────────────────────────
 // Agents register their heartbeat rhythm. They choose their own interval.
 
@@ -31,6 +28,7 @@ export function registerHeartbeat({ agent, intervalMs, capabilities = [], descri
     lastBeat: null,
     beats: 0,
   };
+  mkdirSync(HEARTBEATS_DIR, { recursive: true });
   const hbPath = join(HEARTBEATS_DIR, `${agent}.heartbeat`);
   writeFileSync(hbPath, JSON.stringify(hb, null, 2));
   return hb;
@@ -145,6 +143,7 @@ export function beat({ agent, to = 'heartbeat', status = 'ok', state = {}, body 
 // ── State storage ──────────────────────────────────────────────
 
 export function storeState(agent, state) {
+  mkdirSync(STATE_DIR, { recursive: true });
   const statePath = join(STATE_DIR, `${agent}.state`);
   const entry = { ...state, stored: freshNow() };
   writeFileSync(statePath, JSON.stringify(entry, null, 2));
