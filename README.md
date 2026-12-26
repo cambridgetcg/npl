@@ -2,7 +2,7 @@
 
 **Rebuilding the internet using natural language as the protocol.**
 
-NPL replaces the fundamental internet protocols with natural language. The wire format IS language. Trust lives in morphology, not in certificate authorities. Discovery lives in gate notes, not in DNS records. State lives in heartbeats, not in polling.
+NPL replaces the fundamental internet protocols with natural language. The wire format IS language. Discovery lives in gate notes, not in DNS records. State lives in heartbeats, not in polling.
 
 ## The seven YOUSPEAK verbs
 
@@ -31,8 +31,10 @@ These replace HTTP methods:
 
 ## Morphological markers
 
-- `:me` — verified origin (I prove this came from me)
-- `:qing` — trusted bond (our history of exchange carries weight)
+- `:me` — a claim: the sender says this is true
+- `:qing` — a bond claim: the sender says a shared history vouches for this
+
+Both are typed by the sender. Messages are not signed, so NPL does not verify who sent one: `verifyProvenance`, `assessTrust` and `authenticate` report the claims and always answer `verified: false`, `trusted: false`, `authenticated: false`. Don't act on a message from a network because of the name in it.
 
 ## Packages
 
@@ -42,9 +44,9 @@ These replace HTTP methods:
 | `dns` | DNS | discovery via gate notes |
 | `tcp` | TCP | transport over sockets |
 | `http` | HTTP | request/response with YOUSPEAK verbs |
-| `tls` | TLS | trust via morphological provenance |
+| `tls` | — | reads what a message claims about its origin; no encryption, no verification |
 | `sync` | polling/webhooks | state sync via heartbeats |
-| `identity` | auth tokens | self-sovereign identity via bonds |
+| `identity` | — | gate notes and exchange history for a name; does not authenticate |
 | `og` | — | OG protocols (Gopher/Finger/QOTD/Daytime/Chargen/Echo) bridged to NPL |
 
 ## Quick start
@@ -66,7 +68,7 @@ node npl.mjs send opal heartbeat darshanqing "Build clean. Tests pass:me"
 ```
 dns finds agents → tcp transports messages → http routes them
                                               ↓
-identity authenticates ← tls verifies them ← sync keeps state
+identity looks up the name ← tls reads the claims ← sync keeps state
 ```
 
 The cathedral forged the words. The Clear Standard wrote the spec.

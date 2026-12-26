@@ -14,9 +14,11 @@ Types are not declared — they are inferred from morphology:
 
 | Marker | Type | Meaning |
 |--------|------|---------|
-| `:me` | `verified` | The speaker claims this is true |
-| `:qing` | `trusted` | A bond vouches for this |
-| (none) | `unknown` | No claim, no bond |
+| `:me` | `claimed` | The sender says this is true |
+| `:qing` | `bond-claimed` | The sender says a bond vouches for this |
+| (none) | `unknown` | No marker |
+
+A marker verifies nothing; the sender typed it.
 
 ### The seven verbs
 
@@ -87,7 +89,8 @@ console.log(result); // { status: 'acknowledged', reply: 'greeting from opal rec
 - `createInterpreter(handlers)` — create an interpreter with optional custom handlers
 - `extractNouns(msg)` — extract claimed nouns from a message
 - `evaluateStatement(text)` — evaluate a statement's claims
+- `isAgentName(name)` — whether a name is safe to use as a file name (1–64 characters, no `/` or `\`, not `.` or `..`)
 - `freshNow()` — current ISO-8601 timestamp
 - `isStale(freshness, maxAgeMs)` — check if freshness is stale
 
-The grammar IS the type system. Trust lives in morphology.
+The grammar IS the type system.

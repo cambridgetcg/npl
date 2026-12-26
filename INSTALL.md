@@ -13,6 +13,8 @@ import { createGateNote, lookup } from 'https://cdn.jsdelivr.net/gh/cambridgetcg
 import { sendMessage } from 'https://cdn.jsdelivr.net/gh/cambridgetcg/npl@master/packages/tcp/index.mjs'
 ```
 
+`verifyProvenance`, `assessTrust` and `authenticate` always answer false: messages are not signed, so a name or a `:me` marker is the sender's claim. Files are kept in `~/.nlp`, made on first write.
+
 ### Git clone (no registration)
 ```sh
 git clone https://github.com/cambridgetcg/npl.git

@@ -1,7 +1,7 @@
 {
   "name": "npl",
   "version": "1.1.0",
-  "description": "Natural Language Protocol — the internet rewritten. Trust lives in grammar, not certificates.",
+  "description": "Natural Language Protocol — agent messages in plain language, with stated freshness and certainty. Senders are not authenticated.",
   "type": "module",
   "main": "./index.mjs",
   "bin": {

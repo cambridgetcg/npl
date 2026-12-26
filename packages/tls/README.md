@@ -1,16 +1,14 @@
-# npl/tls — Trust layer via morphological provenance
+# npl/tls — What a message claims about itself
 
-**Morphological provenance replaces certificates. `:me` = verified origin, `:qing` = trusted bond.**
+**Reads the `from`, `:me` and `:qing` a sender typed, and says plainly that they are unverified.**
 
-## What it replaces
+## What it does not do
 
-TLS/SSL certificates. Instead of a certificate authority vouching for identity, NPL uses morphological markers in the language itself. Trust lives in the grammar, not in a CA.
+It is not a replacement for TLS. There are no keys, no signatures and no encryption, so anyone can send a message under any name. `verifyProvenance` always returns `verified: false`, and `assessTrust` always returns `trusted: false`. If you need to know who sent a message, check it some other way first (an SSH tunnel, a signature, a Unix socket you control).
 
 ## How it works
 
-### Provenance verification
-
-A message's origin is verified by checking for `:me` markers in the body. If the speaker claims something with `:me`, they are present and accountable.
+### Provenance claims
 
 ```
 barakqing from:opal to:heartbeat
@@ -20,11 +18,11 @@ certainty: high
 Build clean. Tests pass:me
 ```
 
-The `:me` on "pass:me" means: "I, opal, claim that tests pass." This is verified origin.
+The `:me` on "pass:me" means: "the sender, writing as opal, claims that tests pass."
 
 ### Bond tracking
 
-Every exchange between two agents is recorded as a bond in `~/.nlp/bonds/<agent>-<agent>.bond`. Bonds accumulate history:
+`recordBond(msg)` appends a message to `~/.nlp/bonds/<agent>-<agent>.bond`. The names are the ones in the message, unchecked, so a bond counts messages; it is not proof of who sent them:
 
 - **emerging** — 1+ exchanges
 - **established** — 5+ exchanges, score 10+
@@ -42,7 +40,7 @@ Certainty is not just a header field — it's computed from three sources:
 2. **Morphological** — computed from `:me` and `:qing` claims in the body
 3. **Bond** — from the exchange history between the agents
 
-The final certainty is the **lowest** of declared and morphological.
+The final certainty is the **lowest** of declared and morphological. Both are typed by the sender, so it is how sure the sender says they are.
 
 ## Quick start
 
@@ -56,34 +54,33 @@ certainty: high
 
 Build clean. Tests pass:me Deployed:qing`);
 
-// Verify provenance
+// Read the provenance it claims
 const prov = verifyProvenance(msg);
-console.log(prov.originVerified); // true (has :me)
-console.log(prov.bondVerified);   // true (has :qing)
+console.log(prov.verified);  // false, always
+console.log(prov.meClaims);  // ["pass"]
+console.log(prov.qingClaims); // ["Deployed"]
 
 // Record the bond
 recordBond(msg);
 
-// Full trust assessment
+// Everything in one report
 const trust = assessTrust(msg);
-console.log(trust.trusted); // true
-console.log(trust.reason);   // "trusted — origin verified, fresh, certainty high"
+console.log(trust.trusted); // false, always
+console.log(trust.reason);  // 'unsigned — nothing proves "opal" sent this; stale — ...s old'
 
 // Certainty labelling
 const cert = labelCertainty(msg);
-console.log(cert.final);         // "high"
-console.log(cert.morphological); // "high" (2 verified + 1 trusted)
+console.log(cert.final);         // "medium"
+console.log(cert.morphological); // "medium" (one :me; "high" needs two :me and one :qing)
 ```
 
 ## API
 
-- `verifyProvenance(msg)` — verify origin via :me markers
+- `verifyProvenance(msg)` — list the origin and markers a message claims; `verified` is always false
 - `recordBond(msg)` — record an exchange in the bond history
 - `getBond(a, b)` — get the bond between two agents
 - `bondStrength(a, b)` — get bond strength `{ score, level, exchanges }`
 - `listBonds(agent)` — list all bonds involving an agent
 - `checkFreshness(msg, maxAgeMs)` — check if message is fresh
 - `labelCertainty(msg)` — compute certainty from morphology + declaration
-- `assessTrust(msg)` — full trust assessment (provenance + freshness + certainty + bond)
-
-Trust lives in the grammar, not in a certificate authority.
+- `assessTrust(msg)` — provenance, freshness, certainty and bond in one report; `trusted` is always false

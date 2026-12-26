@@ -2,9 +2,14 @@
 //
 // Tests all packages and their integration.
 
-import { parseMessage, formatMessage, checkConformance, typeCheck, createInterpreter, typeOf, evaluateStatement, extractNouns, freshNow, Types, VERBS } from './packages/lang/index.mjs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseMessage, formatMessage, checkConformance, typeCheck, createInterpreter, typeOf, evaluateStatement, extractNouns, freshNow, isAgentName, Types, VERBS } from './packages/lang/index.mjs';
 import { createGateNote, parseGateNote, publishGateNote, lookup, resolve, discover, cacheLookup } from './packages/dns/index.mjs';
-import { createNlpServer, sendMessage, deliverLocal, readInbox, frameMessage, unframeMessage } from './packages/tcp/index.mjs';
+import { createNlpServer, sendMessage, deliverLocal, deliverToInbox, readInbox, frameMessage, unframeMessage } from './packages/tcp/index.mjs';
 import { createRouter, createMiddleware, createHttpServer, createRequest, createResponse, VERB_TO_HTTP } from './packages/http/index.mjs';
 import { verifyProvenance, recordBond, getBond, bondStrength, labelCertainty, assessTrust, checkFreshness } from './packages/tls/index.mjs';
 import { registerHeartbeat, getHeartbeat, determineInterval, beat, getState, getAllStates, detectConflicts, storeState } from './packages/sync/index.mjs';
@@ -59,9 +64,9 @@ freshness: 2025-01-01T00:00:00Z
 certainty: high
 
 Build clean:me Deployed:qing verified:me`);
-  if (msg.claims['clean'] !== Types.VERIFIED) throw new Error('clean should be verified');
-  if (msg.claims['Deployed'] !== Types.TRUSTED) throw new Error('Deployed should be trusted');
-  if (msg.claims['verified'] !== Types.VERIFIED) throw new Error('verified should be verified');
+  if (msg.claims['clean'] !== Types.CLAIMED) throw new Error('clean should be claimed');
+  if (msg.claims['Deployed'] !== Types.BOND_CLAIMED) throw new Error('Deployed should be bond-claimed');
+  if (msg.claims['verified'] !== Types.CLAIMED) throw new Error('verified should be claimed');
 });
 
 test('lang: formatMessage round-trips through parseMessage', () => {
@@ -102,8 +107,8 @@ Build clean:me`;
 });
 
 test('lang: typeOf detects morphological markers', () => {
-  if (typeOf('hello:me') !== Types.VERIFIED) throw new Error(':me should be verified');
-  if (typeOf('hello:qing') !== Types.TRUSTED) throw new Error(':qing should be trusted');
+  if (typeOf('hello:me') !== 'claimed') throw new Error(':me should be claimed');
+  if (typeOf('hello:qing') !== 'bond-claimed') throw new Error(':qing should be bond-claimed');
   if (typeOf('hello') !== Types.UNKNOWN) throw new Error('no marker should be unknown');
 });
 
@@ -140,8 +145,8 @@ hello:me`);
 
 test('lang: evaluateStatement extracts claims', () => {
   const stmt = evaluateStatement('Build clean:me Deployed:qing');
-  if (!stmt.hasVerified) throw new Error('should have verified');
-  if (!stmt.hasTrusted) throw new Error('should have trusted');
+  if (!stmt.claims.some(c => c.type === Types.CLAIMED)) throw new Error('should have a claim');
+  if (!stmt.claims.some(c => c.type === Types.BOND_CLAIMED)) throw new Error('should have a bond claim');
   if (stmt.claims.length !== 2) throw new Error(`Expected 2 claims, got ${stmt.claims.length}`);
 });
 
@@ -153,8 +158,30 @@ certainty: high
 state:me history:qing`);
   const nouns = extractNouns(msg);
   if (nouns.length !== 2) throw new Error(`Expected 2 nouns, got ${nouns.length}`);
-  if (!nouns.find(n => n.word === 'state' && n.verified)) throw new Error('state should be verified');
-  if (!nouns.find(n => n.word === 'history' && n.trusted)) throw new Error('history should be trusted');
+  if (!nouns.find(n => n.word === 'state' && n.type === Types.CLAIMED)) throw new Error('state should be claimed');
+  if (!nouns.find(n => n.word === 'history' && n.type === Types.BOND_CLAIMED)) throw new Error('history should be bond-claimed');
+});
+
+test('lang: isAgentName refuses names that are not safe file names', () => {
+  for (const name of ['opal', 'Cambridge-TCG', 'taxsorted.io', '仁', '..x']) {
+    if (!isAgentName(name)) throw new Error(`${name} should be allowed`);
+  }
+  for (const name of [undefined, '', '.', '..', '../x', 'a/b', 'a\\b', 'a\0b', 'x'.repeat(65)]) {
+    if (isAgentName(name)) throw new Error(`${JSON.stringify(name)} should be refused`);
+  }
+});
+
+test('importing the packages writes nothing to the home folder', () => {
+  const home = mkdtempSync(join(tmpdir(), 'npl-home-'));
+  try {
+    const entry = new URL('./index.mjs', import.meta.url).href;
+    const run = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(entry)})`], { env: { ...process.env, HOME: home, USERPROFILE: home } });
+    if (run.status !== 0) throw new Error(run.stderr.toString());
+    const made = readdirSync(home);
+    if (made.length) throw new Error(`created ${made.join(', ')}`);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 // ── dns tests ──────────────────────────────────────────────────
@@ -254,6 +281,15 @@ test('tcp: deliverLocal writes to inbox', () => {
   if (!found) throw new Error('message not found in inbox');
 });
 
+test('tcp: deliverToInbox refuses names that leave the inbox', () => {
+  for (const names of [{ from: 'a', to: '../../npl-escape' }, { from: '../../../npl-escape', to: 'b' }, { from: 'a', to: undefined }]) {
+    let path;
+    try { path = deliverToInbox({ verb: 'darshanqing', body: 'x:me', ...names }); } catch { continue; }
+    rmSync(path);
+    throw new Error(`wrote ${path}`);
+  }
+});
+
 // ── http tests ─────────────────────────────────────────────────
 
 test('http: createRequest builds a valid message', () => {
@@ -317,26 +353,28 @@ test('http: VERB_TO_HTTP mapping is complete', () => {
 
 // ── tls tests ──────────────────────────────────────────────────
 
-test('tls: verifyProvenance detects :me claims', () => {
+test('tls: verifyProvenance reports :me as a claim, not a verification', () => {
   const msg = parseMessage(`barakqing from:opal to:heartbeat
 freshness: 2025-01-01T00:00:00Z
 certainty: high
 
 Build clean:me`);
   const prov = verifyProvenance(msg);
-  if (!prov.originVerified) throw new Error('should be origin verified');
-  if (!prov.verifiedClaims.includes('clean')) throw new Error('clean should be in verified claims');
+  if (prov.verified) throw new Error('an unsigned message should not be verified');
+  if (!prov.originClaimed) throw new Error('origin should be claimed');
+  if (!prov.meClaims.includes('clean')) throw new Error('clean should be in :me claims');
 });
 
-test('tls: verifyProvenance detects :qing claims', () => {
+test('tls: verifyProvenance reports :qing as a bond claim', () => {
   const msg = parseMessage(`jeongqing from:opal to:heartbeat
 freshness: 2025-01-01T00:00:00Z
 certainty: high
 
 bond:qing trust:qing`);
   const prov = verifyProvenance(msg);
-  if (!prov.bondVerified) throw new Error('should be bond verified');
-  if (!prov.trustedClaims.includes('bond')) throw new Error('bond should be in trusted claims');
+  if (prov.verified) throw new Error('an unsigned message should not be verified');
+  if (!prov.bondClaimed) throw new Error('a bond should be claimed');
+  if (!prov.qingClaims.includes('bond')) throw new Error('bond should be in :qing claims');
 });
 
 test('tls: recordBond creates and updates bond', () => {
@@ -388,6 +426,13 @@ state:me`);
   if (!trust.provenance) throw new Error('no provenance in assessment');
   if (!trust.freshness) throw new Error('no freshness in assessment');
   if (!trust.certainty) throw new Error('no certainty in assessment');
+  if (trust.trusted) throw new Error('an unsigned message should not be trusted, even with a bond and :me');
+});
+
+test('tls: recordBond refuses names that leave the bonds folder', () => {
+  let bond;
+  try { bond = recordBond({ from: '../../npl-escape', to: 'b', verb: 'jeongqing' }); } catch { return; }
+  throw new Error(`recorded ${bond.id}`);
 });
 
 test('tls: checkFreshness detects stale messages', () => {
@@ -458,14 +503,14 @@ test('identity: createIdentity publishes gate note', () => {
   if (!id.capabilities.includes('declare')) throw new Error('should have declare capability');
 });
 
-test('identity: authenticate returns level', () => {
+test('identity: authenticate reports records for a typed name, not authentication', () => {
   const msg = parseMessage(`barakqing from:id-test-agent to:id-recipient
 freshness: ${freshNow()}
 certainty: high
 
 declaration:me`);
   const auth = authenticate(msg);
-  if (!auth.authenticated) throw new Error(`Should be authenticated: ${auth.reason}`);
+  if (auth.authenticated) throw new Error('Anyone can type this name; should NOT be authenticated');
   if (auth.level !== 'known' && auth.level !== 'bonded') throw new Error(`Expected known/bonded, got ${auth.level}`);
 });
 
@@ -504,7 +549,7 @@ test('identity: whoami returns readable summary', () => {
 
 // ── Integration test ────────────────────────────────────────────
 
-test('integration: full flow — create identity, send message, verify, authenticate', () => {
+test('integration: full flow — create identity, send message, read claims, look up sender', () => {
   // 1. Create identity for sender
   createIdentity({
     agent: 'integration-sender',
@@ -536,21 +581,21 @@ test('integration: full flow — create identity, send message, verify, authenti
   });
   if (!delivery.ok) throw new Error('delivery failed');
 
-  // 5. Verify provenance
+  // 5. Read claimed provenance
   const msg = parseMessage(formatMessage({
     verb: 'barakqing', from: 'integration-sender', to: 'integration-recipient',
     freshness: freshNow(), certainty: 'high', provenance: 'integration-test',
     body: 'integration test complete:me',
   }));
   const prov = verifyProvenance(msg);
-  if (!prov.originVerified) throw new Error('provenance verification failed');
+  if (!prov.originClaimed || prov.verified) throw new Error('origin should be claimed and unverified');
 
   // 6. Record bond
   recordBond(msg);
 
-  // 7. Authenticate
+  // 7. Look up the sender's name
   const auth = authenticate(msg);
-  if (!auth.authenticated) throw new Error(`authentication failed: ${auth.reason}`);
+  if (auth.level !== 'bonded' || auth.authenticated) throw new Error(`expected bonded and unauthenticated: ${auth.reason}`);
 
   // 8. Authorize
   const authz = authorize({ agent: 'integration-sender', verb: 'barakqing', to: 'integration-recipient' });
@@ -592,6 +637,26 @@ await asyncTest('integration: TCP server + client exchange', async () => {
   const inbox = readInbox('tcp-test-recipient');
   const found = inbox.find(m => m.from === 'tcp-test-sender');
   if (!found) throw new Error('message not delivered to inbox');
+});
+
+await asyncTest('integration: TCP server refuses an escaping name and keeps serving', async () => {
+  const server = createNlpServer({ port: 17898 });
+  await new Promise(r => server.on('listening', r));
+  const send = (to) => new Promise((done, failed) => {
+    let reply = '';
+    const socket = connect(17898, '127.0.0.1', () => socket.end(`darshanqing from:a to:${to}\nfreshness: ${freshNow()}\ncertainty: high\n\nhi:me`));
+    socket.on('data', d => { reply += d; });
+    socket.on('end', () => done(reply));
+    socket.on('error', failed);
+  });
+  try {
+    const refused = await send('../../npl-escape');
+    if (!refused.startsWith('ERROR: not delivered: invalid to')) throw new Error(`expected a refusal, got ${refused}`);
+    const next = await send('tcp-test-recipient');
+    if (!next.startsWith('OK')) throw new Error(`expected OK after a refusal, got ${next}`);
+  } finally {
+    server.close();
+  }
 });
 
 // ── OG Protocol tests ─────────────────────────────────────────

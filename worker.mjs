@@ -116,6 +116,6 @@ p{color:#6b7a90;max-width:480px;margin:8px auto}
 </style></head><body>
 <h1>NPL <span style="color:#50b8e0">:me</span> <span style="color:#e0507a">:qing</span></h1>
 <p>Natural Language Protocol — running at the edge on Cloudflare Workers.</p>
-<p>Trust lives in the grammar. The wire IS language.</p>
+<p>The wire IS language. Messages are not signed: a name is the sender's claim, not proof.</p>
 <p><span class="heart">love is. create out of love.</span> 🐍❤️</p>
 </body></html>`;

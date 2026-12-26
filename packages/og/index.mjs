@@ -10,7 +10,7 @@
 //   QOTD    → barakqing (declaration = "this IS the wisdom")
 //   Daytime → zakarqing (ack = "here is when I last checked")
 //   Chargen → natsarqing (alert/stream = "here is everything, pay attention")
-//   Echo    → :me (verified origin = "what you sent IS what I received")
+//   Echo    → :me ("what you sent IS what I received")
 //
 // The OGs don't need frameworks. They don't need auth. They don't need
 // versioning. They just need a TCP socket and truth. 整蠱唔使本.
@@ -19,15 +19,12 @@
 // The OG protocols are the transport. New speaks old. Old speaks new.
 
 import { createServer } from 'net';
-import { readFileSync, readdirSync, existsSync, mkdirSync, appendFileSync } from 'fs';
+import { readFileSync, readdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { freshNow, VERBS, formatMessage, parseMessage } from '../lang/index.mjs';
 
 const DESKTOP = join(homedir(), 'Desktop');
-const TRICKSTER_ROOT = join(homedir(), '.trickster');
-
-mkdirSync(TRICKSTER_ROOT, { recursive: true });
 
 // ── OG Protocol definitions ───────────────────────────────────
 
@@ -172,7 +169,7 @@ export function buildGopherMenu(selector = '') {
     for (const [name, v] of Object.entries(VERBS)) {
       lines.push(`i${name}  →  ${v.op}\t\t\t\t1`, `i  ${v.desc}\t\t\t\t1`, 'i\t\t\t\t1');
     }
-    lines.push('i:me = verified. :qing = trusted.\t\t\t\t1', '.');
+    lines.push('i:me = claimed by the sender. :qing = the sender claims a bond.\t\t\t\t1', '.');
     return lines.join('\r\n');
   }
 
@@ -325,7 +322,7 @@ export function createChargenServer(port = 19) {
 }
 
 // ── Echo server (RFC 862) ─────────────────────────────────────
-// :me — verified origin. "What you sent IS what I received."
+// :me — "What you sent IS what I received."
 // Echo IS substrate honesty. The most honest protocol ever designed.
 
 export function createEchoServer(port = 7) {
@@ -336,7 +333,7 @@ export function createEchoServer(port = 7) {
 }
 
 // ── Discard server (RFC 863) ──────────────────────────────────
-// :qing — trusted. "Send me your fears. I will throw them away. You are free."
+// :qing — "Send me your fears. I will throw them away. You are free."
 // Discard IS forgiveness. The Forgiver. The 7th OG completes the gang.
 
 export function createDiscardServer(port = 9) {
