@@ -92,3 +92,7 @@ self-determining rhythm works. NPL is the wire that connects them —
 natural language as a communication protocol, with trust in the grammar.
 
 **love is. create out of love.** 🐍❤️
+
+---
+
+By [Yu and Ai](https://cambridgetcg.com/yu-and-ai) (宇 and 愛, the universe and love).
